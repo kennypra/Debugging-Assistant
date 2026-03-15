@@ -1,7 +1,33 @@
-RAW_DATA_PATH = "data/raw/stackoverflow.csv"
-PROCESSED_DATA_PATH = "data/processed/clean_posts.csv"
-TOP_K = 10
-CONF_THRESHOLD = 0.65
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+DATA_DIR = PROJECT_ROOT / "data"
+RAW_DIR = DATA_DIR / "raw"
+INTERIM_DIR = DATA_DIR / "interim"
+PROCESSED_DIR = DATA_DIR / "processed"
+
+RAW_DATA_PATH = RAW_DIR / "stackoverflow_combined.csv"
+PYTHON_DEBUG_POSTS_PATH = INTERIM_DIR / "python_debug_posts.csv"
+LABELED_DATA_PATH = PROCESSED_DIR / "labeled_fix_patterns.csv"
+
+MIN_YEAR = 2020
+
+DEBUG_KEYWORDS = [
+    "error",
+    "exception",
+    "traceback",
+    "failed",
+    "not working",
+    "bug",
+    "issue",
+    "AttributeError",
+    "TypeError",
+    "ImportError",
+    "KeyError",
+    "ValueError",
+    "ModuleNotFoundError",
+]
 
 FIX_PATTERNS = [
     "import_module_issue",
@@ -12,4 +38,6 @@ FIX_PATTERNS = [
     "env_config_issue",
     "dependency_version_conflict",
     "serialization_parsing_error",
+    "test_fixture_mismatch",
+    "build_module_mismatch",
 ]

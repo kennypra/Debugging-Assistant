@@ -37,9 +37,7 @@ https://www.kaggle.com/datasets/kutayahin/stackoverflow-programming-questions-20
 
 1. Download the dataset from Kaggle.
 2. Extract the files.
-3. Place the CSV file in the following directory:
-
-data/raw/stackoverflow_combined.csv
+3. Place the CSV file in the following directory: data/raw/stackoverflow_combined.csv
 
 
 The dataset is intentionally **not stored in the GitHub repository** due to its size.
@@ -47,5 +45,9 @@ The dataset is intentionally **not stored in the GitHub repository** due to its 
 
 ## Contributors
 
-Kenneth Prado
-Mahd Mohsin
+Kenneth Prado & Mahd Mohsin
+
+
+ ## Notes
+
+The dataset is large and ignored by git via .gitignore. Please download it locally using the instructions above before running the project.

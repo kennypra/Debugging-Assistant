@@ -1,0 +1,85 @@
+import re
+import pandas as pd
+
+from config import RAW_DATA_PATH, PYTHON_DEBUG_POSTS_PATH, DEBUG_KEYWORDS, MIN_YEAR
+
+
+KEEP_COLUMNS = [
+    "question_id",
+    "title",
+    "body",
+    "tags",
+    "programming_language",
+    "creation_date",
+    "creation_year",
+    "score",
+    "answer_count",
+    "has_accepted_answer",
+    "accepted_answer_score",
+    "top_answer_score",
+    "quality_score",
+    "difficulty_score",
+    "has_code",
+]
+
+
+def build_keyword_pattern(keywords: list[str]) -> str:
+    escaped = [re.escape(keyword) for keyword in keywords]
+    return "|".join(escaped)
+
+
+def contains_debug_keywords(series: pd.Series, pattern: str) -> pd.Series:
+    return series.fillna("").str.contains(pattern, case=False, regex=True)
+
+
+def preprocess_data() -> pd.DataFrame:
+    print(f"Loading raw data from: {RAW_DATA_PATH}")
+    df = pd.read_csv(RAW_DATA_PATH)
+
+    print(f"Initial shape: {df.shape}")
+
+    # Filter to Python posts
+    python_mask = (
+        df["programming_language"].fillna("").str.lower().eq("python")
+        | df["tags"].fillna("").str.contains("python", case=False)
+    )
+    df = df[python_mask]
+    print(f"After Python filter: {df.shape}")
+
+    # Filter by year
+    df = df[df["creation_year"] >= MIN_YEAR]
+    print(f"After year filter ({MIN_YEAR}+): {df.shape}")
+
+    # Filter to debugging/error-related posts
+    debug_pattern = build_keyword_pattern(DEBUG_KEYWORDS)
+    debug_mask = (
+        contains_debug_keywords(df["title"], debug_pattern)
+        | contains_debug_keywords(df["body"], debug_pattern)
+    )
+    df = df[debug_mask]
+    print(f"After debug keyword filter: {df.shape}")
+
+    # Optional: require at least one answer
+    df = df[df["answer_count"] > 0]
+    print(f"After answer_count > 0 filter: {df.shape}")
+
+    # Keep only selected columns that exist
+    available_columns = [col for col in KEEP_COLUMNS if col in df.columns]
+    df = df[available_columns]
+
+    # Drop duplicates if any
+    df = df.drop_duplicates(subset=["question_id"])
+    print(f"After duplicate removal: {df.shape}")
+
+    # Save output
+    df.to_csv(PYTHON_DEBUG_POSTS_PATH, index=False)
+    print(f"Saved filtered dataset to: {PYTHON_DEBUG_POSTS_PATH}")
+
+    return df
+
+
+if __name__ == "__main__":
+    filtered_df = preprocess_data()
+
+    print("\nSample rows:")
+    print(filtered_df[["question_id", "title", "tags"]].head(10))

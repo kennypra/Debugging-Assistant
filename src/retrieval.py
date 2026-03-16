@@ -6,22 +6,15 @@ from config import LABELED_DATA_PATH, TOP_K
 
 
 def simple_tokenize(text: str) -> list[str]:
-    """
-    Basic tokenizer for BM25 retrieval.
-    Lowercases text, removes punctuation, and splits on whitespace.
-    """
+    # Basic tokenizer for BM25 retrieval. 
+    # Lowercases text, removes punctuation and splits on whitespace.
     text = str(text).lower()
     text = re.sub(r"[^a-z0-9_ ]", " ", text)
     return text.split()
 
 
 def load_labeled_corpus() -> tuple[pd.DataFrame, list[list[str]]]:
-    """
-    Load the labeled dataset and create tokenized text for retrieval.
-    Returns:
-        df: labeled dataframe
-        tokenized_corpus: list of token lists for BM25
-    """
+    # Load the labeled dataset and create tokenized text for retrieval.
     df = pd.read_csv(LABELED_DATA_PATH)
 
     # Combine title + body for retrieval
@@ -34,16 +27,12 @@ def load_labeled_corpus() -> tuple[pd.DataFrame, list[list[str]]]:
 
 
 def build_bm25_index(tokenized_corpus: list[list[str]]) -> BM25Okapi:
-    """
-    Build the BM25 index from the tokenized corpus.
-    """
+    # Build the BM25 index from the tokenized corpus.
     return BM25Okapi(tokenized_corpus)
 
 
 def retrieve(query: str, bm25: BM25Okapi, df: pd.DataFrame, top_k: int = TOP_K) -> pd.DataFrame:
-    """
-    Retrieve the top-k most relevant posts for a given query.
-    """
+    # Retrieve the top-k most relevant posts for a given query.
     tokenized_query = simple_tokenize(query)
     scores = bm25.get_scores(tokenized_query)
 
@@ -64,9 +53,7 @@ def retrieve(query: str, bm25: BM25Okapi, df: pd.DataFrame, top_k: int = TOP_K) 
 
 
 def aggregate_fix_patterns(results: pd.DataFrame) -> pd.DataFrame:
-    """
-    Aggregate retrieved posts into fix-pattern candidates.
-    """
+    # Aggregate retrieved posts into fix-pattern candidates.
     grouped = (
         results.groupby("fix_pattern")
         .agg(
@@ -89,9 +76,7 @@ def build_candidate_table(query: str, aggregated: pd.DataFrame) -> pd.DataFrame:
 
 
 def demo_queries():
-    """
-    Run a few sample retrieval queries for debugging.
-    """
+    # Run a few sample retrieval queries for debugging.
     df, tokenized_corpus = load_labeled_corpus()
     bm25 = build_bm25_index(tokenized_corpus)
 

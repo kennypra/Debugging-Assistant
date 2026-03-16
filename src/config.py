@@ -12,21 +12,34 @@ PYTHON_DEBUG_POSTS_PATH = INTERIM_DIR / "python_debug_posts.csv"
 LABELED_DATA_PATH = PROCESSED_DIR / "labeled_fix_patterns.csv"
 
 MIN_YEAR = 2020
+TOP_K = 5
 
 DEBUG_KEYWORDS = [
     "error",
     "exception",
     "traceback",
-    "failed",
-    "not working",
-    "bug",
-    "issue",
-    "AttributeError",
-    "TypeError",
-    "ImportError",
-    "KeyError",
-    "ValueError",
-    "ModuleNotFoundError",
+    "attributeerror",
+    "typeerror",
+    "importerror",
+    "keyerror",
+    "valueerror",
+    "modulenotfounderror",
+    "indexerror",
+    "runtimeerror",
+    "permissionerror",
+    "filenotfounderror",
+    "nameerror",
+    "syntaxerror",
+    "memoryerror",
+    "oserror",
+]
+
+EXCLUDE_TITLE_PREFIXES = [
+    "how do i",
+    "how to",
+    "what is",
+    "how does",
+    "equivalent of",
 ]
 
 FIX_PATTERNS = [
@@ -40,4 +53,5 @@ FIX_PATTERNS = [
     "serialization_parsing_error",
     "test_fixture_mismatch",
     "build_module_mismatch",
+    "other",
 ]

@@ -1,7 +1,13 @@
 import re
 import pandas as pd
 
-from config import RAW_DATA_PATH, PYTHON_DEBUG_POSTS_PATH, DEBUG_KEYWORDS, MIN_YEAR
+from config import (
+    RAW_DATA_PATH, 
+    PYTHON_DEBUG_POSTS_PATH, 
+    DEBUG_KEYWORDS, 
+    EXCLUDE_TITLE_PREFIXES,
+    MIN_YEAR,
+)
 
 
 KEEP_COLUMNS = [
@@ -32,6 +38,14 @@ def contains_debug_keywords(series: pd.Series, pattern: str) -> pd.Series:
     return series.fillna("").str.contains(pattern, case=False, regex=True)
 
 
+def exclude_non_debug_titles(series: pd.Series, prefixes: list[str]) -> pd.Series:
+    series = series.fillna("").str.lower().str.strip()
+    mask = pd.Series(False, index=series.index)
+    for prefix in prefixes:
+        mask = mask | series.str.startswith(prefix)
+    return ~mask
+
+
 def preprocess_data() -> pd.DataFrame:
     print(f"Loading raw data from: {RAW_DATA_PATH}")
     df = pd.read_csv(RAW_DATA_PATH)
@@ -59,7 +73,12 @@ def preprocess_data() -> pd.DataFrame:
     df = df[debug_mask]
     print(f"After debug keyword filter: {df.shape}")
 
-    # Optional: require at least one answer
+    # Exclude broad how-to / conceptual titles
+    title_mask = exclude_non_debug_titles(df["title"], EXCLUDE_TITLE_PREFIXES)
+    df = df[title_mask]
+    print(f"After title exclusion filter: {df.shape}")
+
+    # Keep only posts with at least one answer
     df = df[df["answer_count"] > 0]
     print(f"After answer_count > 0 filter: {df.shape}")
 
@@ -67,11 +86,11 @@ def preprocess_data() -> pd.DataFrame:
     available_columns = [col for col in KEEP_COLUMNS if col in df.columns]
     df = df[available_columns]
 
-    # Drop duplicates if any
+    # Drop duplicates
     df = df.drop_duplicates(subset=["question_id"])
     print(f"After duplicate removal: {df.shape}")
 
-    # Save output
+    # Save the output to interim folder
     df.to_csv(PYTHON_DEBUG_POSTS_PATH, index=False)
     print(f"Saved filtered dataset to: {PYTHON_DEBUG_POSTS_PATH}")
 

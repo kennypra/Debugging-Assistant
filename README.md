@@ -7,11 +7,11 @@ Built with Python, BM25, scikit-learn, and Platt-scaled calibration by Kenneth P
 **At a glance**
 
 - **Corpus:** 95,636 raw Stack Overflow posts, filtered to 1,274 curated Python debugging posts
-- **Labels:** 11 fix-pattern categories
-- **Retrieval:** BM25 over the labeled corpus
+- **Labels:** 11 fix-pattern categories from regex rules
+- **Retrieval:** BM25 over the labeled corpus (top-5)
 - **Ranking:** pointwise learning-to-rank (logistic regression) trained on 500 synthetic query/label pairs
-- **Reliability:** Platt-scaled confidence with an abstention threshold (default `tau = 0.3`)
-- **Evaluation details:** see [RESULTS.md](RESULTS.md)
+- **Reliability:** Platt-scaled confidence with an abstention threshold (`tau = 0.3`)
+- **Headline result:** 99.0% top-1 and 100% top-3 on 200 labeled posts, **measured in-corpus, so treat it as an upper bound** (see [Results](#results))
 
 ## Why this project
 
@@ -23,26 +23,46 @@ Most AI coding assistants generate full code and sound equally confident whether
 - It reports a **calibrated** confidence, so users know how much to trust a recommendation.
 - It **abstains** ("I don't know") when confidence is too low, rather than guessing.
 
-## What it does
+## Example
 
-Given an error message such as:
+Query: `AttributeError: 'NoneType' object has no attribute 'get'`
 
-```text
-AttributeError: 'NoneType' object has no attribute 'get'
-```
+**Decision: PREDICT** -> `none_undefined_access` (confidence 0.636)
 
-the system searches the corpus, ranks the likely fix patterns (here, `none_undefined_access`), and returns each candidate with a calibrated confidence. If the best candidate falls below the confidence threshold, it abstains instead of returning a weak guess.
+| Rank | Fix Pattern | Count | Avg BM25 | Relevance | Confidence |
+|---|---|---|---|---|---|
+| 1 | `none_undefined_access` | 5 | 21.243 | 0.567 | 0.636 |
 
-Each result row contains:
+All 5 retrieved posts share the same pattern and the BM25 scores are high, so the system answers.
 
-| Column | Description |
+Query: `KeyError: user_id`
+
+**Decision: ABSTAIN** (max confidence 0.041 < 0.3 threshold)
+
+| Rank | Fix Pattern | Count | Avg BM25 | Relevance | Confidence |
+|---|---|---|---|---|---|
+| 1 | `index_key_error` | 3 | 7.358 | 0.012 | 0.041 |
+| 2 | `type_mismatch` | 1 | 7.825 | 0.006 | 0.039 |
+| 3 | `none_undefined_access` | 1 | 7.170 | 0.005 | 0.039 |
+
+The right pattern is ranked first, but the short query gives weak BM25 signal and the candidates are spread across patterns, so the system declines to answer. Of the five demo queries, one produced a prediction and four abstained; the full set is in [RESULTS.md](RESULTS.md).
+
+## Results
+
+Evaluation used a random sample of 200 labeled posts (seed 99). Each post's title was the query and its assigned label was the ground truth.
+
+| Metric | Value |
 |---|---|
-| `rank` | Position after ranking (1 = best) |
-| `fix_pattern` | The predicted fix category |
-| `count` | How many of the top-K retrieved posts had this pattern |
-| `avg_bm25_score` | Average text similarity from BM25 retrieval |
-| `relevance_score` | Ranker's predicted probability (pre-calibration) |
-| `calibrated_confidence` | Final calibrated probability, the value to trust |
+| Top-1 accuracy | 198/200 = 99.0% |
+| Top-3 accuracy | 200/200 = 100.0% |
+| Abstention rate | 30/200 = 15.0% |
+| Accuracy on confident (non-abstained) predictions | 169/170 = 99.4% |
+
+**How to read these numbers.** The queries are titles of posts that are also in the retrieval index, so the system can retrieve the query's own post. That inflates accuracy. These figures show the pipeline works end to end on in-corpus data; they are not an estimate of performance on new errors. A stricter evaluation would use posts held out of the index (see [Limitations](#limitations)).
+
+**Abstention is conservative.** At `tau = 0.3`, the system abstained on 30 of 200 queries, and in 29 of those the top prediction was actually correct. The calibrator is underconfident on some queries, especially short or generic ones. Lowering the threshold would reduce unnecessary abstentions at the cost of occasionally returning a wrong answer with apparent confidence.
+
+**Per-pattern top-1 accuracy:** 8 of 10 evaluated patterns scored 100%. The two misses were `import_module_issue` (14/15) and `none_undefined_access` (21/22).
 
 ## Pipeline architecture
 
@@ -74,32 +94,40 @@ Raw Data (95,636 posts)
 
 Filters about 95,636 raw posts down to relevant Python debugging questions:
 
+```text
+95,636  Raw Stack Overflow posts
+ 6,691  After Python language filter
+ 6,691  After year filter (2020+)
+ 2,304  After debug keyword filter
+ 1,970  After title exclusion filter ("how to" / "what is" removed)
+ 1,274  After answer_count > 0 filter
+ 1,274  After deduplication
+```
+
 1. **Language filter:** keep posts tagged Python or containing "python" in tags
-2. **Year filter:** keep posts from 2020 onward
+2. **Year filter:** keep posts from 2020 onward (the surviving posts span 2021-2025)
 3. **Debug keyword filter:** keep posts whose title or body contains error keywords (`TypeError`, `traceback`, `ImportError`, and similar)
 4. **Title exclusion filter:** remove generic "how to" / "what is" questions
 5. **Answer filter:** keep only posts with at least one answer, so there is a fix to learn from
 6. **Deduplication:** remove duplicate `question_id` entries
 
-Result: **95,636 raw posts -> 1,274 curated Python debugging posts**
-
 ### Stage 2: Fix-pattern labeling (`src/label_patterns.py`)
 
 Assigns each post one of **11 heuristic fix-pattern categories** by applying regex rules to the combined title and body text. The first matching rule wins.
 
-| Fix pattern | Description | Example error |
-|---|---|---|
-| `import_module_issue` | Missing modules, circular imports | `ModuleNotFoundError: No module named 'torch'` |
-| `none_undefined_access` | Accessing attributes on `None` | `AttributeError: 'NoneType' object has no attribute 'get'` |
-| `type_mismatch` | Wrong types, shape mismatches, unsupported operations | `TypeError: unsupported operand type(s)` |
-| `index_key_error` | Out-of-bounds access, missing dictionary keys | `KeyError: 'user_id'` |
-| `async_misuse` | Coroutine, event loop, multiprocessing errors | `RuntimeError: This event loop is already running` |
-| `env_config_issue` | File not found, permissions, config, network | `PermissionError: [Errno 13] Permission denied` |
-| `dependency_version_conflict` | pip/conda version conflicts, installation issues | `ImportError: cannot import name 'X' from 'Y'` |
-| `serialization_parsing_error` | JSON, encoding, date parsing failures | `json.decoder.JSONDecodeError` |
-| `test_fixture_mismatch` | pytest/unittest fixture and mock issues | `fixture 'X' not found` |
-| `build_module_mismatch` | Build system, compiler, Cython issues | `error: command 'gcc' failed` |
-| `other` | Does not match any pattern above | Everything else |
+| Fix pattern | Posts | Share | Description | Example error |
+|---|---|---|---|---|
+| `other` | 482 | 37.8% | Does not match any pattern below | Everything else |
+| `env_config_issue` | 234 | 18.4% | File not found, permissions, config, network | `PermissionError: [Errno 13] Permission denied` |
+| `type_mismatch` | 128 | 10.0% | Wrong types, shape mismatches, unsupported operations | `TypeError: unsupported operand type(s)` |
+| `none_undefined_access` | 112 | 8.8% | Accessing attributes on `None` | `AttributeError: 'NoneType' object has no attribute 'get'` |
+| `dependency_version_conflict` | 101 | 7.9% | pip/conda version conflicts, installation issues | `ImportError: cannot import name 'X' from 'Y'` |
+| `serialization_parsing_error` | 68 | 5.3% | JSON, encoding, date parsing failures | `json.decoder.JSONDecodeError` |
+| `import_module_issue` | 60 | 4.7% | Missing modules, circular imports | `ModuleNotFoundError: No module named 'torch'` |
+| `async_misuse` | 32 | 2.5% | Coroutine, event loop, multiprocessing errors | `RuntimeError: This event loop is already running` |
+| `build_module_mismatch` | 29 | 2.3% | Build system, compiler, Cython issues | `error: command 'gcc' failed` |
+| `index_key_error` | 19 | 1.5% | Out-of-bounds access, missing dictionary keys | `KeyError: 'user_id'` |
+| `test_fixture_mismatch` | 9 | 0.7% | pytest/unittest fixture and mock issues | `fixture 'X' not found` |
 
 ### Stage 3: BM25 retrieval (`src/retrieval.py`)
 
@@ -125,7 +153,7 @@ This produces 500 (query, candidates, true_label) training examples.
 
 ### Stage 5: Pointwise learning-to-rank (`src/ranking.py`)
 
-Trains a **logistic regression** classifier to predict which candidate fix pattern is correct for a given query. Each candidate is scored independently, then candidates are sorted by score.
+Trains a **logistic regression** classifier (`max_iter=1000`) to predict which candidate fix pattern is correct for a given query. Each candidate is scored independently, then candidates are sorted by score.
 
 | Feature | Description |
 |---|---|
@@ -144,13 +172,25 @@ The ranker's raw probabilities are not well calibrated: a score of 0.7 does not 
 
 After calibration, an **abstention mechanism** applies: if the highest-confidence candidate is below the threshold (default `tau = 0.3`), the system abstains instead of returning a low-confidence prediction.
 
-## Scope and limitations
+## Output columns
 
-- **Heuristic labels.** Fix patterns come from ordered regex rules, not human annotation. The first matching rule wins, so some posts are likely misfiled, and `other` captures everything that does not match.
-- **Synthetic training data.** Training queries are post titles used as pseudo-queries, which are cleaner and shorter than raw error output pasted by a real user.
-- **Small corpus.** 1,274 curated posts supports a proof of concept, not broad coverage of Python errors.
+| Column | Description |
+|---|---|
+| `rank` | Position after ranking (1 = best) |
+| `fix_pattern` | The predicted fix category |
+| `count` | How many of the top-K retrieved posts had this pattern |
+| `avg_bm25_score` | Average text similarity from BM25 retrieval |
+| `relevance_score` | Ranker's predicted probability (pre-calibration) |
+| `calibrated_confidence` | Final calibrated probability, the value to trust |
+
+## Limitations
+
+- **In-corpus evaluation.** Queries are titles of posts that are in the index, which inflates accuracy. A stricter test would hold posts out of the retrieval corpus.
+- **Conservative abstention.** 29 of 30 abstentions in the evaluation were cases where the top prediction was correct. The threshold could be lowered or the calibrator retrained on more data.
+- **Short or generic queries.** Inputs like `KeyError: user_id` give BM25 little to match. Richer context such as stack traces or code snippets would help.
+- **Small corpus.** 1,274 posts is enough for a proof of concept, but rare patterns have only 9 to 60 posts each.
+- **Heuristic labels.** Fix patterns come from ordered regex rules, so some posts are likely mislabeled, and the `other` category holds 37.8% of the corpus.
 - **Predicts a category, not a fix.** The output is a fix-pattern category with a confidence score. It does not generate code or verify a solution.
-- **Evaluation.** See [RESULTS.md](RESULTS.md) for evaluation results and analysis.
 
 ## Dataset
 
